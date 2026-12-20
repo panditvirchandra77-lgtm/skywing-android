@@ -16,7 +16,7 @@ import org.json.JSONObject
  */
 class LiveClient(
     private val apiKey: String,
-    private val model: String = "models/gemini-2.0-flash-exp",
+    private val model: String = "models/gemini-4-live",
     private val onReady: () -> Unit,
     private val onAudio24k: (ByteArray) -> Unit,
     private val onToolCall: (id: String, name: String, args: JSONObject) -> Unit,
