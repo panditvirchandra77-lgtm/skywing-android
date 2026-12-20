@@ -97,7 +97,7 @@
             android:textColor="#38BDF8"
             android:textSize="12sp"
             android:singleLine="true"
-            android:text="SkyWing ready • Tap Key then Mic" />
+            android:text="SkyWing ready • Tap Cfg then Mic" />
 
         <Button
             android:id="@+id/btnMic"

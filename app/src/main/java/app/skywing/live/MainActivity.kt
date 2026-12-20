@@ -12,13 +12,19 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private val diffEngine = DomDiffEngine()
     private val actionGuard = ActionGuard()
     private lateinit var browserTools: BrowserTools
+    private val httpClient = OkHttpClient()
 
     private var micRecorder: MicRecorder? = null
     private var speaker: Speaker? = null
@@ -94,31 +101,48 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<Button>(R.id.btnKey).setOnClickListener { showApiKeyDialog() }
+        findViewById<Button>(R.id.btnKey).setOnClickListener { showConfigDialog() }
         btnMic.setOnClickListener { toggleVoice() }
 
         loadFromInput()
     }
 
-    private fun getSavedApiKey(): String {
-        val prefs = getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
-        return prefs.getString("gemini_api_key", "") ?: ""
-    }
+    private fun prefs() = getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
+    private fun getSavedApiKey(): String = prefs().getString("gemini_api_key", "") ?: ""
+    private fun getSavedBrainUrl(): String = prefs().getString("brain_url", "") ?: ""
+    private fun getSavedBrainToken(): String = prefs().getString("brain_token", "") ?: ""
 
-    private fun showApiKeyDialog() {
-        val input = EditText(this).apply {
-            hint = "Paste Gemini API Key (AIza...)"
+    private fun showConfigDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val keyInput = EditText(this).apply {
+            hint = "Gemini API Key (AIza...)"
             setText(getSavedApiKey())
         }
+        val brainUrlInput = EditText(this).apply {
+            hint = "Brain URL (https://.../task)"
+            setText(getSavedBrainUrl())
+        }
+        val brainTokenInput = EditText(this).apply {
+            hint = "Brain Token (optional)"
+            setText(getSavedBrainToken())
+        }
+        layout.addView(keyInput)
+        layout.addView(brainUrlInput)
+        layout.addView(brainTokenInput)
+
         AlertDialog.Builder(this)
-            .setTitle("Gemini Live API Key")
-            .setView(input)
+            .setTitle("SkyWing Config (Voice + Brain)")
+            .setView(layout)
             .setPositiveButton("Save") { _, _ ->
-                getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("gemini_api_key", input.text.toString().trim())
+                prefs().edit()
+                    .putString("gemini_api_key", keyInput.text.toString().trim())
+                    .putString("brain_url", brainUrlInput.text.toString().trim())
+                    .putString("brain_token", brainTokenInput.text.toString().trim())
                     .apply()
-                Toast.makeText(this, "API key saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Config saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -131,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         }
         val key = getSavedApiKey()
         if (key.isBlank()) {
-            showApiKeyDialog()
+            showConfigDialog()
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -209,8 +233,39 @@ class MainActivity : AppCompatActivity() {
                 val res = if (err == null) JSONObject().put("ok", true) else JSONObject().put("error", err)
                 liveClient?.sendToolResponse(id, name, res)
             }
+            "send_task" -> {
+                sendTaskToBrain(id, name, args.optString("task", ""))
+            }
             else -> {
                 liveClient?.sendToolResponse(id, name, JSONObject().put("error", "Unknown tool: $name"))
+            }
+        }
+    }
+
+    private fun sendTaskToBrain(id: String, name: String, task: String) {
+        val url = getSavedBrainUrl()
+        val token = getSavedBrainToken()
+        if (url.isBlank()) {
+            liveClient?.sendToolResponse(id, name, JSONObject().put("error", "Brain URL not set. Tap Cfg to configure."))
+            return
+        }
+        statusText.text = "Sending task to Brain..."
+        thread {
+            try {
+                val body = JSONObject().put("task", task).toString()
+                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+                val reqBuilder = Request.Builder().url(url).post(body)
+                if (token.isNotBlank()) {
+                    reqBuilder.addHeader("Authorization", "Bearer $token")
+                }
+                httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                    val txt = resp.body?.string() ?: ""
+                    liveClient?.sendToolResponse(id, name, JSONObject().put("status", resp.code).put("result", txt))
+                    runOnUiThread { statusText.text = "Brain replied (${resp.code})" }
+                }
+            } catch (e: Exception) {
+                liveClient?.sendToolResponse(id, name, JSONObject().put("error", e.message ?: "Brain request failed"))
+                runOnUiThread { statusText.text = "Brain error: ${e.message}" }
             }
         }
     }
