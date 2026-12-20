@@ -107,9 +107,13 @@ class MainActivity : AppCompatActivity() {
         loadFromInput()
     }
 
+    private val defaultBrainUrl = "https://nebula-claw.tailed4b62.ts.net:8443/gw"
+    private val defaultBrainModel = "openclaw/main"
+    private val defaultBrainSession = "agent:main:explicit:voice-bridge"
+
     private fun prefs() = getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
     private fun getSavedApiKey(): String = prefs().getString("gemini_api_key", "") ?: ""
-    private fun getSavedBrainUrl(): String = prefs().getString("brain_url", "") ?: ""
+    private fun getSavedBrainUrl(): String = prefs().getString("brain_url", defaultBrainUrl)?.ifBlank { defaultBrainUrl } ?: defaultBrainUrl
     private fun getSavedBrainToken(): String = prefs().getString("brain_token", "") ?: ""
 
     private fun showConfigDialog() {
@@ -252,15 +256,32 @@ class MainActivity : AppCompatActivity() {
         statusText.text = "Sending task to Brain..."
         thread {
             try {
-                val body = JSONObject().put("task", task).toString()
+                val endpoint = url.trimEnd('/') + "/v1/chat/completions"
+                val messages = org.json.JSONArray().put(
+                    JSONObject().put("role", "user").put("content", "[VOICE TASK from SkyWing] $task")
+                )
+                val body = JSONObject()
+                    .put("model", defaultBrainModel)
+                    .put("messages", messages)
+                    .toString()
                     .toRequestBody("application/json; charset=utf-8".toMediaType())
-                val reqBuilder = Request.Builder().url(url).post(body)
+                val reqBuilder = Request.Builder()
+                    .url(endpoint)
+                    .addHeader("x-openclaw-session-key", defaultBrainSession)
+                    .post(body)
                 if (token.isNotBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer $token")
                 }
                 httpClient.newCall(reqBuilder.build()).execute().use { resp ->
                     val txt = resp.body?.string() ?: ""
-                    liveClient?.sendToolResponse(id, name, JSONObject().put("status", resp.code).put("result", txt))
+                    val reply = try {
+                        JSONObject(txt).optJSONArray("choices")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("message")
+                            ?.optString("content", txt)
+                            ?: txt
+                    } catch (_: Exception) { txt }
+                    liveClient?.sendToolResponse(id, name, JSONObject().put("status", resp.code).put("result", reply.take(4000)))
                     runOnUiThread { statusText.text = "Brain replied (${resp.code})" }
                 }
             } catch (e: Exception) {
