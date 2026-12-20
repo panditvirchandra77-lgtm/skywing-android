@@ -40,6 +40,10 @@ class LiveClient(
                 handleMessage(text)
             }
 
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                handleMessage(bytes.utf8())
+            }
+
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 ready = false
                 onStatus("Voice error: ${t.message}")
