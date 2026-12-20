@@ -3,6 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:fitsSystemWindows="true"
     android:background="#0F172A">
 
     <!-- Top URL / Control Bar -->
@@ -23,27 +24,41 @@
             android:text="https://www.google.com"
             android:textColor="#F8FAFC"
             android:textColorHint="#94A3B8"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:singleLine="true"
             android:imeOptions="actionGo"
             android:background="#0F172A"
-            android:paddingHorizontal="12dp" />
+            android:paddingHorizontal="10dp" />
 
         <Button
             android:id="@+id/btnGo"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
+            android:minWidth="48dp"
+            android:paddingHorizontal="8dp"
             android:text="Go"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <Button
             android:id="@+id/btnState"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:layout_marginStart="4dp"
+            android:minWidth="48dp"
+            android:paddingHorizontal="8dp"
             android:text="Diff"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnKey"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:minWidth="48dp"
+            android:paddingHorizontal="8dp"
+            android:text="Key"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <!-- Browser + Ink Overlay Container -->
@@ -65,17 +80,34 @@
             android:focusable="false" />
     </FrameLayout>
 
-    <!-- Bottom Status Pill -->
-    <TextView
-        android:id="@+id/statusText"
+    <!-- Bottom Status + Real-Time Voice Bar -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:background="#020617"
-        android:textColor="#38BDF8"
-        android:textSize="12sp"
+        android:layout_height="52dp"
+        android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingHorizontal="12dp"
-        android:singleLine="true"
-        android:text="SkyWing ready • Touch screen anytime to pause AI" />
+        android:paddingHorizontal="10dp"
+        android:background="#020617">
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#38BDF8"
+            android:textSize="12sp"
+            android:singleLine="true"
+            android:text="SkyWing ready • Tap Key then Mic" />
+
+        <Button
+            android:id="@+id/btnMic"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="#EC4899"
+            android:text="Mic ON"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
 
 </LinearLayout>

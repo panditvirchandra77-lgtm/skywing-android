@@ -1,6 +1,9 @@
 package app.skywing.live
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
@@ -10,18 +13,29 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var urlInput: EditText
     private lateinit var statusText: TextView
+    private lateinit var btnMic: Button
     private lateinit var inkOverlay: InkOverlayView
 
     private val diffEngine = DomDiffEngine()
     private val actionGuard = ActionGuard()
     private lateinit var browserTools: BrowserTools
+
+    private var micRecorder: MicRecorder? = null
+    private var speaker: Speaker? = null
+    private var liveClient: LiveClient? = null
+    private var voiceActive = false
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +45,7 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webView)
         urlInput = findViewById(R.id.urlInput)
         statusText = findViewById(R.id.statusText)
+        btnMic = findViewById(R.id.btnMic)
         inkOverlay = findViewById(R.id.inkOverlay)
 
         browserTools = BrowserTools(webView, diffEngine, actionGuard, inkOverlay)
@@ -49,7 +64,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 urlInput.setText(url ?: "")
                 diffEngine.reset()
-                statusText.text = "Loaded • rev reset (tap Diff to snapshot)"
+                statusText.text = "Loaded • Tap Diff or Mic"
             }
         }
 
@@ -57,6 +72,7 @@ class MainActivity : AppCompatActivity() {
         webView.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
                 actionGuard.pauseByUser()
+                speaker?.interrupt()
                 statusText.text = "AI paused by user touch"
             }
             false
@@ -74,11 +90,134 @@ class MainActivity : AppCompatActivity() {
             actionGuard.resume()
             browserTools.getAppState { diff ->
                 val count = diff.added.size + diff.changed.size
-                statusText.text = "rev=${diff.revision} (${if (diff.isFullSnapshot) "FULL" else "DIFF"}) • $count nodes • ${diff.frameWidth}x${diff.frameHeight}"
+                statusText.text = "rev=${diff.revision} (${if (diff.isFullSnapshot) "FULL" else "DIFF"}) • $count nodes"
             }
         }
 
+        findViewById<Button>(R.id.btnKey).setOnClickListener { showApiKeyDialog() }
+        btnMic.setOnClickListener { toggleVoice() }
+
         loadFromInput()
+    }
+
+    private fun getSavedApiKey(): String {
+        val prefs = getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
+        return prefs.getString("gemini_api_key", "") ?: ""
+    }
+
+    private fun showApiKeyDialog() {
+        val input = EditText(this).apply {
+            hint = "Paste Gemini API Key (AIza...)"
+            setText(getSavedApiKey())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Gemini Live API Key")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("gemini_api_key", input.text.toString().trim())
+                    .apply()
+                Toast.makeText(this, "API key saved", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun toggleVoice() {
+        if (voiceActive) {
+            stopVoice()
+            return
+        }
+        val key = getSavedApiKey()
+        if (key.isBlank()) {
+            showApiKeyDialog()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            return
+        }
+        startVoice(key)
+    }
+
+    private fun startVoice(apiKey: String) {
+        actionGuard.resume()
+        voiceActive = true
+        btnMic.text = "Mic OFF"
+        statusText.text = "Connecting Gemini Live..."
+
+        speaker = Speaker().also { it.start() }
+
+        val mic = MicRecorder(
+            onPcmChunk = { chunk -> liveClient?.sendPcm16k(chunk) },
+            onBargeIn = {
+                speaker?.interrupt()
+                runOnUiThread { statusText.text = "Listening (barge-in)..." }
+            }
+        )
+        micRecorder = mic
+
+        liveClient = LiveClient(
+            apiKey = apiKey,
+            onReady = {
+                mic.start()
+                runOnUiThread { statusText.text = "Voice LIVE • Speak now" }
+            },
+            onAudio24k = { pcm ->
+                mic.speakerPlaying = true
+                speaker?.writePcm(pcm)
+                mic.speakerPlaying = false
+            },
+            onToolCall = { id, name, args ->
+                runOnUiThread { handleToolCall(id, name, args) }
+            },
+            onStatus = { msg ->
+                runOnUiThread { statusText.text = msg }
+            }
+        ).also { it.connect() }
+    }
+
+    private fun stopVoice() {
+        voiceActive = false
+        btnMic.text = "Mic ON"
+        micRecorder?.stop()
+        micRecorder = null
+        liveClient?.close()
+        liveClient = null
+        speaker?.release()
+        speaker = null
+        statusText.text = "Voice stopped"
+    }
+
+    private fun handleToolCall(id: String, name: String, args: JSONObject) {
+        when (name) {
+            "get_app_state" -> {
+                browserTools.getAppState { diff ->
+                    liveClient?.sendToolResponse(
+                        id,
+                        name,
+                        JSONObject().put("result", diff.toCompactText())
+                    )
+                }
+            }
+            "click" -> {
+                val x = args.optInt("x", 0)
+                val y = args.optInt("y", 0)
+                val rev = args.optLong("revision", diffEngine.currentRevision())
+                val err = browserTools.clickAtPicturePixel(x, y, rev, args.optString("label", "tap"))
+                val res = if (err == null) JSONObject().put("ok", true) else JSONObject().put("error", err)
+                liveClient?.sendToolResponse(id, name, res)
+            }
+            else -> {
+                liveClient?.sendToolResponse(id, name, JSONObject().put("error", "Unknown tool: $name"))
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        stopVoice()
+        super.onDestroy()
     }
 
     private fun loadFromInput() {
