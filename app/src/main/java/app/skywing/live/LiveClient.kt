@@ -51,6 +51,69 @@ class LiveClient(
         })
     }
 
+    private fun buildToolDeclarations(): JSONArray {
+        val fn = JSONArray()
+        fn.put(
+            JSONObject()
+                .put("name", "get_app_state")
+                .put("description", "Get incremental DOM/AX diff of the current page with element IDs, picture-pixel coordinates, and revision. Must be called once before interacting.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject()))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "open_url")
+                .put("description", "Navigate the live browser to a URL.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties",
+                    JSONObject().put("url", JSONObject().put("type", "STRING").put("description", "Full URL or domain"))
+                ).put("required", JSONArray().put("url")))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "click")
+                .put("description", "Click at picture-pixel coordinates (x, y) pinned to the latest revision from get_app_state.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties",
+                    JSONObject()
+                        .put("x", JSONObject().put("type", "INTEGER"))
+                        .put("y", JSONObject().put("type", "INTEGER"))
+                        .put("revision", JSONObject().put("type", "INTEGER"))
+                        .put("label", JSONObject().put("type", "STRING"))
+                ).put("required", JSONArray().put("x").put("y").put("revision")))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "type_text")
+                .put("description", "Type text into the focused input or element at (x, y) and optionally submit.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties",
+                    JSONObject()
+                        .put("text", JSONObject().put("type", "STRING"))
+                        .put("submit", JSONObject().put("type", "BOOLEAN"))
+                ).put("required", JSONArray().put("text")))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "scroll")
+                .put("description", "Scroll the page up or down by pixels.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties",
+                    JSONObject().put("dy", JSONObject().put("type", "INTEGER").put("description", "Positive scrolls down, negative scrolls up"))
+                ).put("required", JSONArray().put("dy")))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "send_task")
+                .put("description", "Delegate heavy tasks (files, shell, research) to the Glasswing/OpenClaw brain.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties",
+                    JSONObject().put("task", JSONObject().put("type", "STRING"))
+                ).put("required", JSONArray().put("task")))
+        )
+        fn.put(
+            JSONObject()
+                .put("name", "clear_overlay")
+                .put("description", "Clear ink/annotation overlay drawings.")
+                .put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject()))
+        )
+        return JSONArray().put(JSONObject().put("functionDeclarations", fn))
+    }
+
     private fun sendSetup(webSocket: WebSocket) {
         val setup = JSONObject().put(
             "setup",
@@ -60,6 +123,7 @@ class LiveClient(
                     "generationConfig",
                     JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
                 )
+                .put("tools", buildToolDeclarations())
                 .put(
                     "systemInstruction",
                     JSONObject().put(
@@ -67,7 +131,7 @@ class LiveClient(
                         JSONArray().put(
                             JSONObject().put(
                                 "text",
-                                "You are SkyWing, a concise Hinglish live browser assistant. Always call get_app_state once before clicking."
+                                "You are SkyWing, a concise Hinglish live mobile browser assistant. Always call get_app_state once before clicking. Announce each action briefly in Hinglish before calling a tool."
                             )
                         )
                     )

@@ -107,14 +107,14 @@ class MainActivity : AppCompatActivity() {
         loadFromInput()
     }
 
-    private val defaultBrainUrl = "https://nebula-claw.tailed4b62.ts.net:8443/gw"
+    private val defaultBrainUrl = BuildConfig.BRAIN_URL.ifBlank { "https://nebula-claw.tailed4b62.ts.net:8443/gw" }
     private val defaultBrainModel = "openclaw/main"
     private val defaultBrainSession = "agent:main:explicit:voice-bridge"
 
     private fun prefs() = getSharedPreferences("skywing_prefs", Context.MODE_PRIVATE)
-    private fun getSavedApiKey(): String = prefs().getString("gemini_api_key", "") ?: ""
+    private fun getSavedApiKey(): String = prefs().getString("gemini_api_key", "")?.ifBlank { BuildConfig.GEMINI_API_KEY } ?: BuildConfig.GEMINI_API_KEY
     private fun getSavedBrainUrl(): String = prefs().getString("brain_url", defaultBrainUrl)?.ifBlank { defaultBrainUrl } ?: defaultBrainUrl
-    private fun getSavedBrainToken(): String = prefs().getString("brain_token", "") ?: ""
+    private fun getSavedBrainToken(): String = prefs().getString("brain_token", "")?.ifBlank { BuildConfig.BRAIN_TOKEN } ?: BuildConfig.BRAIN_TOKEN
 
     private fun showConfigDialog() {
         val layout = LinearLayout(this).apply {
@@ -229,6 +229,13 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+            "open_url" -> {
+                val u = args.optString("url", "").trim()
+                val full = if (u.startsWith("http://") || u.startsWith("https://")) u else "https://$u"
+                urlInput.setText(full)
+                webView.loadUrl(full)
+                liveClient?.sendToolResponse(id, name, JSONObject().put("ok", true).put("url", full))
+            }
             "click" -> {
                 val x = args.optInt("x", 0)
                 val y = args.optInt("y", 0)
@@ -236,6 +243,19 @@ class MainActivity : AppCompatActivity() {
                 val err = browserTools.clickAtPicturePixel(x, y, rev, args.optString("label", "tap"))
                 val res = if (err == null) JSONObject().put("ok", true) else JSONObject().put("error", err)
                 liveClient?.sendToolResponse(id, name, res)
+            }
+            "type_text" -> {
+                val err = browserTools.typeText(args.optString("text", ""), args.optBoolean("submit", false))
+                val res = if (err == null) JSONObject().put("ok", true) else JSONObject().put("error", err)
+                liveClient?.sendToolResponse(id, name, res)
+            }
+            "scroll" -> {
+                browserTools.scrollBy(args.optInt("dy", 500))
+                liveClient?.sendToolResponse(id, name, JSONObject().put("ok", true))
+            }
+            "clear_overlay" -> {
+                browserTools.clearOverlay()
+                liveClient?.sendToolResponse(id, name, JSONObject().put("ok", true))
             }
             "send_task" -> {
                 sendTaskToBrain(id, name, args.optString("task", ""))

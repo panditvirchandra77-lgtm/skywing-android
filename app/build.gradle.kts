@@ -11,8 +11,15 @@ android {
         applicationId = "app.skywing.live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        buildConfigField("String", "GEMINI_API_KEY", "\"" + (System.getenv("GEMINI_API_KEY") ?: "") + "\"")
+        buildConfigField("String", "BRAIN_URL", "\"" + (System.getenv("BRAIN_URL") ?: "https://nebula-claw.tailed4b62.ts.net:8443/gw") + "\"")
+        buildConfigField("String", "BRAIN_TOKEN", "\"" + (System.getenv("BRAIN_TOKEN") ?: "") + "\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

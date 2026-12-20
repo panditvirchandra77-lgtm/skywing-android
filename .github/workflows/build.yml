@@ -23,6 +23,10 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Build Debug APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BRAIN_URL: ${{ vars.BRAIN_URL || secrets.BRAIN_URL }}
+          BRAIN_TOKEN: ${{ secrets.BRAIN_TOKEN }}
         run: gradle assembleDebug --no-daemon
 
       - name: Upload APK artifact

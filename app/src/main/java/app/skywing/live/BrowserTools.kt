@@ -85,12 +85,40 @@ class BrowserTools(
         val js = """
             (function() {
               const el = document.elementFromPoint($px, $py);
-              if (el) { el.click(); return 'ok'; }
+              if (el) { el.focus && el.focus(); el.click(); return 'ok'; }
               return 'miss';
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
         return null
+    }
+
+    fun typeText(text: String, submit: Boolean): String? {
+        val err = guard.checkTypeAllowed()
+        if (err != null) return err
+        val escaped = JSONObject.quote(text)
+        val submitJs = if (submit) "el.form && el.form.submit(); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));" else ""
+        val js = """
+            (function() {
+              const el = document.activeElement;
+              if (!el || !('value' in el)) return 'no-input';
+              el.value = $escaped;
+              el.dispatchEvent(new Event('input', {bubbles:true}));
+              el.dispatchEvent(new Event('change', {bubbles:true}));
+              $submitJs
+              return 'ok';
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+        return null
+    }
+
+    fun scrollBy(dy: Int) {
+        webView.evaluateJavascript("window.scrollBy(0, $dy);", null)
+    }
+
+    fun clearOverlay() {
+        overlay.clear()
     }
 }
 
